@@ -9,7 +9,7 @@ from datetime import datetime
 from faker import Faker
 import account_manager # استيراد ملف مدير الحسابات
 
-TOKEN = "8918305885:AAFMka15LkraD3NGlx_eNKpeeTFs_m3Vluc"
+TOKEN = "8605066160:AAFe8I9wp4RX8-uTsUGU4bfQZJgl4ZwRuv8"
 bot = telebot.TeleBot(TOKEN)
 
 # اذكر المصدر @Abosgr2025 • https://t.me/+YNZRwbLWXRZjMmVk
