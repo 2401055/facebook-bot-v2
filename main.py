@@ -425,7 +425,7 @@ def handle_callback(call):
             chat_id=chat_id,
             message_id=msg_id,
             text=manager_text,
-            parse_mode=\'HTML\',
+            parse_mode='HTML',
             reply_markup=json.dumps({"inline_keyboard": manager_keyboard})
         )
     
@@ -435,7 +435,7 @@ def handle_callback(call):
             chat_id=chat_id,
             message_id=msg_id,
             text=f'<tg-emoji emoji-id="{EMOJI_LOADING}">⏳</tg-emoji> <b>الرجاء إرسال الكوكيز لفحص الحساب...</b>',
-            parse_mode=\'HTML\'
+            parse_mode='HTML'
         )
         user_data[user_id]["state"] = "waiting_cookies_check"
 
@@ -445,7 +445,7 @@ def handle_callback(call):
             chat_id=chat_id,
             message_id=msg_id,
             text=f'<tg-emoji emoji-id="{EMOJI_LOADING}">⏳</tg-emoji> <b>الرجاء إرسال الكوكيز لجلب بيانات الحساب...</b>',
-            parse_mode=\'HTML\'
+            parse_mode='HTML'
         )
         user_data[user_id]["state"] = "waiting_cookies_fetch_data"
 
@@ -485,7 +485,7 @@ def handle_callback(call):
             chat_id=chat_id,
             message_id=msg_id,
             text=tasks_text,
-            parse_mode=\'HTML\',
+            parse_mode='HTML',
             reply_markup=json.dumps({"inline_keyboard": tasks_keyboard})
         )
 
