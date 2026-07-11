@@ -41,6 +41,30 @@ EMOJI_LOADING = "5019348457144452062"       # 20
 user_data = {}
 global_stats = {"created": 0, "failed": 0}
 
+def save_account_to_db(user_id, account_info):
+    try:
+        with open('accounts_db.json', 'r') as f:
+            db = json.load(f)
+    except:
+        db = {}
+    
+    uid = str(user_id)
+    if uid not in db:
+        db[uid] = []
+    
+    db[uid].append(account_info)
+    
+    with open('accounts_db.json', 'w') as f:
+        json.dump(db, f, indent=4)
+
+def get_user_accounts(user_id):
+    try:
+        with open('accounts_db.json', 'r') as f:
+            db = json.load(f)
+            return db.get(str(user_id), [])
+    except:
+        return []
+
 # ========== دوال فيسبوك ==========
 
 def get_regex_group(pattern, text, default_value=""):
@@ -385,42 +409,26 @@ def handle_callback(call):
     
     # قائمة مدير الحسابات
     if call.data == "account_manager_menu":
-        manager_text = (
-            f'<tg-emoji emoji-id="{EMOJI_USER}">👤</tg-emoji> <b>مدير الحسابات</b>\n'
-            f'<blockquote>اختر الإجراء المطلوب:</blockquote>'
-        )
-        manager_keyboard = [
-            [
-                {
-                    "text": "فحص الحساب",
-                    "callback_data": "check_account",
-                    "style": "primary",
-                    "icon_custom_emoji_id": EMOJI_GLOBE
-                },
-                {
-                    "text": "جلب البيانات",
-                    "callback_data": "fetch_account_data",
-                    "style": "primary",
-                    "icon_custom_emoji_id": EMOJI_STATS
-                }
-            ],
-            [
-                {
-                    "text": "مهام تلقائية",
-                    "callback_data": "automated_tasks_menu",
-                    "style": "primary",
-                    "icon_custom_emoji_id": EMOJI_SETTINGS
-                }
-            ],
-            [
-                {
-                    "text": "رجوع",
-                    "callback_data": "back_to_start",
-                    "style": "danger",
-                    "icon_custom_emoji_id": EMOJI_SHIELD
-                }
-            ]
-        ]
+        accounts = get_user_accounts(user_id)
+        if not accounts:
+            manager_text = (
+                f'<tg-emoji emoji-id="{EMOJI_USER}">👤</tg-emoji> <b>مدير الحسابات</b>\n'
+                f'<blockquote>لا يوجد حسابات منشأة حالياً. قم بإنشاء حساب أولاً.</blockquote>'
+            )
+            manager_keyboard = [[{"text": "رجوع", "callback_data": "back_to_start", "style": "danger", "icon_custom_emoji_id": EMOJI_SHIELD}]]
+        else:
+            manager_text = (
+                f'<tg-emoji emoji-id="{EMOJI_USER}">👤</tg-emoji> <b>مدير الحسابات</b>\n'
+                f'<blockquote>اختر الحساب الذي تريد إدارته:</blockquote>'
+            )
+            manager_keyboard = []
+            for idx, acc in enumerate(accounts):
+                manager_keyboard.append([{
+                    "text": f"👤 {acc['first_name']} {acc['last_name']}",
+                    "callback_data": f"manage_acc_{idx}"
+                }])
+            manager_keyboard.append([{"text": "رجوع", "callback_data": "back_to_start", "style": "danger", "icon_custom_emoji_id": EMOJI_SHIELD}])
+
         bot.edit_message_text(
             chat_id=chat_id,
             message_id=msg_id,
@@ -428,6 +436,64 @@ def handle_callback(call):
             parse_mode='HTML',
             reply_markup=json.dumps({"inline_keyboard": manager_keyboard})
         )
+
+    # إدارة حساب محدد
+    elif call.data.startswith("manage_acc_"):
+        acc_idx = int(call.data.split("_")[-1])
+        accounts = get_user_accounts(user_id)
+        if acc_idx < len(accounts):
+            acc = accounts[acc_idx]
+            user_data[user_id]["selected_acc"] = acc
+            
+            manage_text = (
+                f'<tg-emoji emoji-id="{EMOJI_USER}">👤</tg-emoji> <b>إدارة الحساب:</b> {acc["first_name"]} {acc["last_name"]}\n'
+                f'<blockquote>اختر الإجراء المطلوب:</blockquote>'
+            )
+            manage_keyboard = [
+                [
+                    {"text": "فحص الحالة", "callback_data": "action_check_status", "style": "primary", "icon_custom_emoji_id": EMOJI_GLOBE},
+                    {"text": "جلب البيانات", "callback_data": "action_fetch_data", "style": "primary", "icon_custom_emoji_id": EMOJI_STATS}
+                ],
+                [{"text": "مهام تلقائية", "callback_data": "action_auto_tasks", "style": "primary", "icon_custom_emoji_id": EMOJI_SETTINGS}],
+                [{"text": "رجوع للقائمة", "callback_data": "account_manager_menu", "style": "danger", "icon_custom_emoji_id": EMOJI_SHIELD}]
+            ]
+            bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=manage_text, parse_mode='HTML', reply_markup=json.dumps({"inline_keyboard": manage_keyboard}))
+
+    # تنفيذ الإجراءات على الحساب المختار
+    elif call.data.startswith("action_"):
+        action = call.data.replace("action_", "")
+        acc = user_data[user_id].get("selected_acc")
+        if not acc:
+            bot.answer_callback_query(call.id, "لم يتم اختيار حساب!", show_alert=True)
+            return
+
+        cookies = acc.get("cookie", "")
+        
+        loading_msg = bot.send_message(chat_id, f'<tg-emoji emoji-id="{EMOJI_LOADING}">⏳</tg-emoji> <b>جاري المعالجة...</b>', parse_mode='HTML')
+        stop_event = threading.Event()
+        anim_thread = threading.Thread(target=show_loading_animation, args=(chat_id, loading_msg.message_id, stop_event))
+        anim_thread.start()
+
+        if action == "check_status":
+            res = account_manager.check_account_status(cookies)
+            text = f'<tg-emoji emoji-id="{EMOJI_SUCCESS if res["status"] == "active" else EMOJI_FAIL}">{res["status"]}</tg-emoji> <b>النتيجة:</b> {res["message"]}'
+        elif action == "fetch_data":
+            res = account_manager.fetch_account_data(cookies)
+            if res["success"]:
+                text = (f'<b>👤 الاسم:</b> <code>{res["real_name"]}</code>\n'
+                        f'<b>👥 الأصدقاء:</b> <code>{res["friend_count"]}</code>\n'
+                        f'<b>🟢 الحالة:</b> <code>{res["status"]}</code>')
+            else:
+                text = f'❌ <b>فشل:</b> {res["message"]}'
+        elif action == "auto_tasks":
+            text = "⚙️ <b>المهام التلقائية قيد التطوير...</b>"
+        
+        stop_event.set()
+        anim_thread.join(timeout=1)
+        
+        keyboard = [[{"text": "رجوع", "callback_data": f"manage_acc_{user_id}", "style": "danger"}]] # simplified return
+        bot.edit_message_text(chat_id=chat_id, message_id=loading_msg.message_id, text=text, parse_mode='HTML')
+
     
     # فحص الحساب
     elif call.data == "check_account":
@@ -754,7 +820,7 @@ def process_bulk_accounts(chat_id, user_id, count):
             )
             bot.send_message(chat_id, acc_text, parse_mode='HTML')
             open('akun_id', 'a').write(f'{result["cookie"]}|{result["password"]}\n')
-            
+            save_account_to_db(user_id, result)
         else:
             fail_count += 1
             global_stats["failed"] += 1
@@ -824,6 +890,7 @@ def show_account_result(chat_id, msg_id, result):
         )
         
         open('akun_id', 'a').write(f'{result["cookie"]}|{result["password"]}\n')
+        save_account_to_db(user_id, result)
         
         keyboard = [
             [
